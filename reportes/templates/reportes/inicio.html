@@ -1,0 +1,56 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Inicio - TagOS</title>
+    <style>
+        body {
+            display: flex;
+            min-height: 100vh;
+            justify-content: center;
+            align-items: center;
+            background: #f5f5f5;
+            font-family: Arial, sans-serif;
+        }
+        .contenedor {
+            background: white;
+            padding: 40px 60px;
+            border-radius: 16px;
+            box-shadow: 0 0 20px #ddd;
+            text-align: center;
+        }
+        h1 {
+            margin-bottom: 32px;
+        }
+        .botones {
+            display: flex;
+            gap: 40px;
+            justify-content: center;
+        }
+        .boton {
+            display: inline-block;
+            background: #386be3;
+            color: white;
+            padding: 20px 36px;
+            border: none;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 1.2em;
+            transition: background 0.2s;
+        }
+        .boton:hover {
+            background: #294eb7;
+        }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <h1>Bienvenido a TagOS</h1>
+        <div class="botones">
+            <a href="{% url 'cargar_archivo' %}" class="boton">Subir archivo</a>
+            <a href="{% url 'reporte_transitos' %}" class="boton">Reportes</a>
+        </div>
+    </div>
+</body>
+</html>

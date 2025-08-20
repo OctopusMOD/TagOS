@@ -1,0 +1,78 @@
+{% if filtros_aplicados %}
+    <div class="total-monto mb-2">
+        <strong>Total monto filtrado:</strong> ${{ total_monto|floatformat:0 }}
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th>Fecha</th>
+                <th>Hora</th>
+                <th>Patente</th>
+                <th>Autopista</th>
+                <th>Pórtico</th>
+                <th>Monto</th>
+                <th>Archivo origen</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in transitos %}
+            <tr>
+                <td>{{ t.fecha }}</td>
+                <td>{{ t.hora }}</td>
+                <td>{{ t.patente }}</td>
+                <td>{{ t.get_autopista_display }}</td>
+                <td>{{ t.portico }}</td>
+                <td>${{ t.monto|floatformat:0 }}</td>
+                <td>{{ t.archivo_origen }}</td>
+            </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="7">No hay datos para los filtros seleccionados.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if page_obj and page_obj.has_other_pages %}
+    <nav>
+      <ul class="pagination justify-content-center mt-3">
+        {% if page_obj.has_previous %}
+          <li class="page-item">
+            <a class="page-link" href="#" data-page="{{ page_obj.previous_page_number }}">&laquo;</a>
+          </li>
+        {% else %}
+          <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
+        {% endif %}
+        {% for num in page_obj.paginator.page_range %}
+          {% if page_obj.number == num %}
+            <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+          {% elif num > page_obj.number|add:'-5' and num < page_obj.number|add:'5' %}
+            <li class="page-item"><a class="page-link" href="#" data-page="{{ num }}">{{ num }}</a></li>
+          {% endif %}
+        {% endfor %}
+        {% if page_obj.has_next %}
+          <li class="page-item">
+            <a class="page-link" href="#" data-page="{{ page_obj.next_page_number }}">&raquo;</a>
+          </li>
+        {% else %}
+          <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
+        {% endif %}
+      </ul>
+    </nav>
+    {% endif %}
+{% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Manejar clics en enlaces de paginación
+    document.querySelectorAll('.page-link[data-page]').forEach(function(link) {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            const page = this.getAttribute('data-page');
+            if (typeof irPagina === 'function') {
+                irPagina(page);
+            }
+        });
+    });
+});
+</script>

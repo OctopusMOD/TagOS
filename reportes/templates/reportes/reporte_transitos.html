@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Reporte de Tránsitos</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f7f7f7; }
+        .contenedor { background: white; padding: 30px; margin: 40px auto; border-radius: 14px; max-width: 1100px; box-shadow: 0 0 14px #bbb; }
+        h1 { text-align: center; }
+        table { width: 100%; border-collapse: collapse; margin-top: 24px; }
+        th, td { border: 1px solid #e0e0e0; padding: 8px 6px; text-align: center; }
+        th { background: #386be3; color: white; }
+        tr:nth-child(even) { background: #f2f7fa; }
+        .filtros { text-align: center; margin-bottom: 20px; }
+        .filtros input, .filtros select { padding: 6px 10px; margin: 0 6px; }
+        .filtros button { padding: 7px 15px; background: #386be3; color: white; border: none; border-radius: 6px; }
+        .total-monto {
+            background:#e8f1ff;
+            border-radius:10px;
+            padding:15px 18px;
+            margin:18px 0 0 0;
+            text-align:center;
+            font-size:1.1em;
+            border: 1px solid #b3d4fc;
+            display: inline-block;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .btn-excel {
+            display: inline-block;
+            background: #38c172;
+            color: white;
+            font-weight: bold;
+            border: none;
+            border-radius: 7px;
+            padding: 10px 26px;
+            margin: 17px 0 0 0;
+            cursor: pointer;
+            font-size: 1em;
+            text-decoration: none;
+            transition: background 0.2s;
+        }
+        .btn-excel:hover {
+            background: #2f9d5c;
+        }
+        .exportar-bar {
+            text-align: right;
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <h1>Reporte de Tránsitos</h1>
+        <form method="get" class="filtros">
+            <input type="text" name="patente" placeholder="Filtrar por patente" value="{{ patente }}">
+            <input type="date" name="fecha_inicio" value="{{ fecha_inicio }}">
+            <input type="date" name="fecha_fin" value="{{ fecha_fin }}">
+            <select name="autopista">
+                {% for code, nombre in autopistas_choices %}
+                    <option value="{{ code }}" {% if code == autopista %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit">Filtrar</button>
+            <a href="{% url 'reporte_transitos' %}" style="margin-left:20px;">Limpiar</a>
+        </form>
+
+        {% if filtros_aplicados %}
+            <div class="total-monto">
+                <strong>Total monto filtrado:</strong> ${{ total_monto|floatformat:0 }}
+            </div>
+        {% endif %}
+
+        {% if filtros_aplicados and transitos %}
+            <div class="exportar-bar">
+                <form method="get" action="{% url 'exportar_transitos_excel' %}">
+                    <input type="hidden" name="patente" value="{{ patente }}">
+                    <input type="hidden" name="fecha_inicio" value="{{ fecha_inicio }}">
+                    <input type="hidden" name="fecha_fin" value="{{ fecha_fin }}">
+                    <input type="hidden" name="autopista" value="{{ autopista }}">
+                    <button type="submit" class="btn-excel">Exportar a Excel</button>
+                </form>
+            </div>
+        {% endif %}
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Hora</th>
+                    <th>Patente</th>
+                    <th>Autopista</th>
+                    <th>Pórtico</th>
+                    <th>Monto</th>
+                    <th>Archivo origen</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in transitos %}
+                <tr>
+                    <td>{{ t.fecha }}</td>
+                    <td>{{ t.hora }}</td>
+                    <td>{{ t.patente }}</td>
+                    <td>{{ t.get_autopista_display }}</td>
+                    <td>{{ t.portico }}</td>
+                    <td>${{ t.monto|floatformat:0 }}</td>
+                    <td>{{ t.archivo_origen }}</td>
+                </tr>
+                {% empty %}
+                    {% if filtros_aplicados %}
+                        <tr><td colspan="7">No hay datos para los filtros seleccionados.</td></tr>
+                    {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

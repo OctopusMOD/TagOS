@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Reportes y carga | TagOS</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"/>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f7f7f7; }
+        .contenedor { background: white; padding: 32px; margin: 30px auto; border-radius: 14px; max-width: 1200px; box-shadow: 0 0 14px #bbb; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .modal-header { background: #386be3; color: white; }
+        .modal-title { color: white; }
+        .btn-tagos { background: #386be3; color: white; }
+        .btn-tagos:hover { background: #294eb7; color: white; }
+        .total-monto { background: #e8f1ff; border-radius: 10px; padding: 15px 18px; margin: 18px 0 0 0; text-align: center; font-size: 1.1em; border: 1px solid #b3d4fc; display: inline-block; width: 100%; box-sizing: border-box; }
+        table { width: 100%; border-collapse: collapse; margin-top: 24px; }
+        th, td { border: 1px solid #e0e0e0; padding: 8px 6px; text-align: center; }
+        th { background: #386be3; color: white; }
+        tr:nth-child(even) { background: #f2f7fa; }
+        #filtro-alerta { color: #c0392b; font-weight: bold; font-size: 1em; margin: 8px 0 0 0; display: none;}
+        .exportar-bar { width: 100%; text-align: right; position: sticky; bottom: 0; background: white; z-index: 10; padding: 16px 0 0 0; box-shadow: 0 -2px 16px #e7e8f1; }
+        .small-muted { font-size: .9em; color: #6c757d; }
+
+        /* Overlay de carga para la subida de archivos */
+        .upload-overlay {
+            position: fixed; inset: 0;
+            background: rgba(255,255,255,0.9);
+            z-index: 9999;
+            display: none;
+            align-items: center; justify-content: center; flex-direction: column;
+        }
+        .upload-overlay.show { display: flex; }
+        .upload-title { font-weight: 700; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <div class="top-bar">
+            <h1 style="margin-bottom:0;">Reporte de Tránsitos</h1>
+            <button class="btn btn-tagos" data-bs-toggle="modal" data-bs-target="#modalCarga">Subir archivo</button>
+        </div>
+
+        <form id="filtros-form" method="get" class="row g-2 mb-3">
+            <div class="col-md-2"><input type="text" name="patente" class="form-control" placeholder="Patente" value="{{ patente }}"></div>
+            <div class="col-md-2"><input type="date" name="fecha_inicio" class="form-control" value="{{ fecha_inicio }}"></div>
+            <div class="col-md-2"><input type="date" name="fecha_fin" class="form-control" value="{{ fecha_fin }}"></div>
+            <div class="col-md-3">
+                <select name="autopista" class="form-select">
+                    {% for code, nombre in autopistas_choices %}
+                        <option value="{{ code }}" {% if code == autopista %}selected{% endif %}>{{ nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-tagos">Filtrar</button>
+                <a href="{% url 'reporte_transitos' %}" class="btn btn-outline-secondary ms-2">Limpiar</a>
+            </div>
+            <div class="col-12">
+                <div id="filtro-alerta">Debe introducir patente para filtrar todas las autopistas.</div>
+            </div>
+        </form>
+
+        <div id="tabla-transitos">
+            {% include "reportes/tabla_transitos_partial.html" %}
+        </div>
+
+        <div class="exportar-bar">
+            <form method="get" action="{% url 'exportar_transitos_excel' %}" id="exportar-form">
+                <input type="hidden" name="patente" value="{{ patente }}">
+                <input type="hidden" name="fecha_inicio" value="{{ fecha_inicio }}">
+                <input type="hidden" name="fecha_fin" value="{{ fecha_fin }}">
+                <input type="hidden" name="autopista" value="{{ autopista }}">
+                <button type="submit" class="btn btn-success" id="btn-exportar">
+                    Exportar a Excel
+                </button>
+            </form>
+        </div>
+
+        <!-- Modal para carga de archivo -->
+        <div class="modal fade" id="modalCarga" tabindex="-1" aria-labelledby="modalCargaLabel" aria-hidden="true">
+          <div class="modal-dialog">
+            <div class="modal-content">
+              <form id="form-carga" method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-header">
+                  <h5 class="modal-title" id="modalCargaLabel">Cargar archivo de tránsitos</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <label for="id_autopista" class="form-label">Autopista</label>
+                    {{ form.autopista }}
+
+                    <label for="id_archivo" class="form-label mt-2">Archivo</label>
+                    {{ form.archivo }}
+
+                    <!-- Mensaje dinámico de instrucciones -->
+                    <div id="instrucciones-autopista" class="alert alert-info mt-3" style="display:none;"></div>
+
+                    <div id="carga-mensaje"></div>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                  <button type="submit" class="btn btn-tagos" id="btn-subir">Subir archivo</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+    </div>
+
+    <!-- Overlay global para progreso de subida -->
+    <div id="upload-overlay" class="upload-overlay">
+        <div class="text-center">
+            <div class="upload-title">⏳ Espere, cargando archivo… <span id="upload-percent">0%</span></div>
+            <div class="progress" style="width:320px; height:24px;">
+                <div id="upload-progress" class="progress-bar progress-bar-striped progress-bar-animated" style="width:0%"></div>
+            </div>
+            <div class="small-muted mt-2">No cierre esta ventana hasta que el proceso termine.</div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // === Instrucciones por autopista ===
+        (function(){
+          const aviso = `
+            <strong>⚠ Instrucciones importantes</strong>
+            <p class="mb-2">
+              Cada autopista entrega su <b>propio formato oficial</b>. Este sistema <b>solo procesará</b>
+              el archivo si respeta ese formato. <u>No modifiques</u> nombres de columnas ni su contenido;
+              sube el archivo exactamente como lo descargaste del portal.
+            </p>
+            <hr class="my-2">
+          `;
+
+          const mensajesAutopista = {
+            "AC": `
+              ${aviso}
+              <strong>Autopista Central (AC)</strong>
+              <ul class="mb-1">
+                <li>CSV (separador <b>;</b>) o Excel.</li>
+                <li>Columnas: <code>Nombre</code>, <code>RUT</code>, <code>N factura o Boleta</code>, <code>Patente</code>,
+                    <code>Pórtico</code>, <code>Eje</code>, <code>Lugar</code>, <code>Fecha</code> (dd/mm/yyyy),
+                    <code>Hora</code> (HH:MM:SS), <code>Tipo de Tarifa</code>, <code>Monto</code>.</li>
+              </ul>
+              <small class="text-muted">La codificación del CSV se detecta automáticamente (UTF-8 / ISO-8859-1).</small>
+            `,
+            "AVN": `
+              ${aviso}
+              <strong>Vespucio Norte (AVN)</strong>
+              <ul class="mb-1">
+                <li>CSV (;) o Excel.</li>
+                <li>Mínimas: <code>Patente</code>, <code>Fecha</code> (dd/mm/yyyy),
+                    <code>Hora</code> (HH:MM[:SS]), <code>Portico</code>, <code>Valor</code>.</li>
+              </ul>
+            `,
+            "RM": `
+              ${aviso}
+              <strong>Ruta del Maipo (RM)</strong>
+              <ul class="mb-1">
+                <li>Excel/CSV (el header puede venir desplazado; se detecta).</li>
+                <li>Mínimas: <code>Patente</code>, <code>Fecha</code> (dd/mm/yyyy), <code>Hora</code>, <code>Plaza</code>, <code>Importe</code>.</li>
+                <li>Se ignoran filas tipo <code>TOTAL PATENTE ...</code>.</li>
+              </ul>
+            `,
+            "VO": `
+              ${aviso}
+              <strong>Vespucio Oriente (VO)</strong>
+              <ul class="mb-1">
+                <li>Excel/CSV.</li>
+                <li>Mínimas: <code>Patente</code>, <code>Fecha Entrada</code> (yyyy-mm-dd HH:MM:SS),
+                    <code>Portico Entrada</code>, <code>Tarifa</code>.</li>
+              </ul>
+            `,
+            "CN": `
+              ${aviso}
+              <strong>Costanera Norte (CN)</strong>
+              <ul class="mb-1">
+                <li>Excel/CSV (separador auto-detectado).</li>
+                <li>Mínimas: <code>Patente</code>, <code>FechaHora</code> (dd-mm-yyyy HH:MM),
+                    <code>Portico</code>, <code>Importe</code>.</li>
+              </ul>
+            `,
+            "SA": `
+              ${aviso}
+              <strong>Santiago – San Antonio (SA)</strong>
+              <ul class="mb-1">
+                <li>Excel/CSV.</li>
+                <li>Mínimas: <code>Patente</code>, <code>Fecha</code> (dd-mm-yyyy), <code>Hora</code>,
+                    <code>Punto_Cobro</code>, <code>Monto</code>.</li>
+              </ul>
+            `,
+            "VS": `
+              ${aviso}
+              <strong>Vespucio Sur (VS)</strong>
+              <ul class="mb-1">
+                <li>Excel/CSV.</li>
+                <li>Mínimas: <code>Patente</code>, <code>FechaHora</code> (dd-mm-yyyy [HH:MM[:SS]]),
+                    <code>Portico</code>, <code>Importe</code>.</li>
+              </ul>
+            `,
+            "VB": `
+              ${aviso}
+              <strong>Valle del Bío Bío (VB)</strong>
+              <ul class="mb-1">
+                <li>Excel/CSV.</li>
+                <li>Mínimas: <code>Patente</code>, <code>Fecha Tránsito</code> (varios formatos aceptados),
+                    <code>ViaPeaje</code>, <code>Importe</code>.</li>
+              </ul>
+            `,
+            "CA": `
+              ${aviso}
+              <strong>Costa Arauco (CA)</strong>
+              <ul class="mb-1">
+                <li>PDF con tablas legibles (no imagen escaneada sin OCR).</li>
+                <li>Debe contener: <code>TOTAL PATENTE : ABC123</code> y columnas
+                    <code>Fecha</code> (dd/mm/yyyy HH:MM:SS), <code>Plaza</code>, <code>Sentido</code>, <code>Monto</code>.</li>
+              </ul>
+            `,
+            "SV": `
+              ${aviso}
+              <strong>Survias Maule (SV)</strong>
+              <ul class="mb-1">
+                <li>Excel con hojas.</li>
+                <li>Mínimas: <code>Patente</code>, <code>Fecha</code> (dd/mm/yyyy),
+                    <code>Hora</code> (HH:MM[:SS]), <code>PuntoCobro</code>, <code>Monto</code>.</li>
+              </ul>
+            `,
+            "RC": `
+              ${aviso}
+              <strong>Ruta Sur Chillán–Collipolli (RC)</strong>
+              <ul class="mb-1">
+                <li>Excel con hojas.</li>
+                <li>Mínimas: <code>Patente</code>, <code>Fecha</code>, <code>Hora</code> (opcional),
+                    <code>PuntoDeCobro</code>, <code>Monto</code>.</li>
+                <li>Fecha: DD/MM/YYYY, YYYY-MM-DD, o DD-MM-YYYY.</li>
+              </ul>
+            `
+          };
+
+          const selectAutopista = document.querySelector('#id_autopista');
+          const boxInstrucciones = document.querySelector('#instrucciones-autopista');
+
+          function mostrarInstrucciones() {
+            if (!selectAutopista || !boxInstrucciones) return;
+            const key = selectAutopista.value || "";
+            const html = mensajesAutopista[key] || "";
+            boxInstrucciones.innerHTML = html;
+            boxInstrucciones.style.display = html ? 'block' : 'none';
+          }
+
+          if (selectAutopista) {
+            selectAutopista.addEventListener('change', mostrarInstrucciones);
+            mostrarInstrucciones(); // si viene preseleccionado
+          }
+        })();
+
+        // === Refresca tabla con AJAX y soporta paginación ===
+        function refrescarTabla(page = 1) {
+            const form = document.getElementById('filtros-form');
+            const params = new URLSearchParams(new FormData(form));
+            params.set('page', page);
+            fetch("{% url 'tabla_transitos_partial' %}?" + params.toString())
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('tabla-transitos').innerHTML = data.html;
+                actualizarCamposExportar();
+                bindPaginacion(); // importante: re-enlazar tras cada render
+            });
+        }
+
+        // Paginación: función pública que usa el onclick
+        function irPagina(n) { refrescarTabla(n); }
+
+        // Delegación de evento para que funcione tras cada refresco (evita registrar múltiples veces)
+        function bindPaginacion() {
+            const cont = document.getElementById('tabla-transitos');
+            if (!cont || cont._pagiBound) return;
+            cont._pagiBound = true;
+            cont.addEventListener('click', function(e) {
+                const link = e.target.closest('.page-link[data-page]');
+                if (link) {
+                    e.preventDefault();
+                    const page = link.getAttribute('data-page');
+                    if (page) irPagina(page);
+                }
+            });
+        }
+
+        // Actualiza los campos hidden del form de exportar según filtros actuales
+        function actualizarCamposExportar() {
+            const filtros = document.getElementById('filtros-form');
+            const exportar = document.getElementById('exportar-form');
+            exportar.patente.value = filtros.patente.value;
+            exportar.fecha_inicio.value = filtros.fecha_inicio.value;
+            exportar.fecha_fin.value = filtros.fecha_fin.value;
+            exportar.autopista.value = filtros.autopista.value;
+        }
+
+        // Validación del filtro
+        document.getElementById('filtros-form').onsubmit = function(e) {
+            const autopista = this.elements['autopista'].value;
+            const patente = this.elements['patente'].value.trim();
+            const alerta = document.getElementById('filtro-alerta');
+
+            if (autopista === '' && !patente) {
+                alerta.style.display = 'block';
+                e.preventDefault();
+                return false;
+            } else {
+                alerta.style.display = 'none';
+            }
+            refrescarTabla();
+            e.preventDefault();
+        };
+
+        document.querySelector('[name="patente"]').addEventListener('input', function() {
+            document.getElementById('filtro-alerta').style.display = 'none';
+        });
+        document.querySelector('[name="autopista"]').addEventListener('change', function() {
+            document.getElementById('filtro-alerta').style.display = 'none';
+        });
+
+        // === Carga de archivo con PROGRESO (XHR para onprogress) ===
+        document.getElementById('form-carga').onsubmit = function(e) {
+            e.preventDefault();
+            const form = e.target;
+            const formData = new FormData(form);
+
+            const overlay = document.getElementById('upload-overlay');
+            const bar = document.getElementById('upload-progress');
+            const percentText = document.getElementById('upload-percent');
+            const msgBox = document.getElementById('carga-mensaje');
+            const btn = document.getElementById('btn-subir');
+
+            // Reset UI
+            msgBox.innerHTML = "";
+            bar.style.width = '0%';
+            percentText.textContent = '0%';
+            overlay.classList.add('show');
+            btn.disabled = true;
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', "{% url 'cargar_archivo' %}");
+            xhr.setRequestHeader('X-CSRFToken', form.csrfmiddlewaretoken.value);
+
+            xhr.upload.onprogress = function (e) {
+                if (e.lengthComputable) {
+                    const pct = Math.round((e.loaded / e.total) * 100);
+                    bar.style.width = pct + '%';
+                    percentText.textContent = pct + '%';
+                }
+            };
+
+            xhr.onload = function () {
+                btn.disabled = false;
+                overlay.classList.remove('show');
+                const ok = xhr.status >= 200 && xhr.status < 300;
+                const texto = xhr.responseText || 'Respuesta vacía del servidor';
+                const esOk = /correctamente|éxito|exito/i.test(texto);
+                const clase = ok && esOk ? 'success' : (ok ? 'warning' : 'danger');
+                msgBox.innerHTML = "<div class='alert alert-" + clase + " mt-2'>" + texto + "</div>";
+                if (clase === 'success') {
+                    refrescarTabla();
+                    form.reset();
+                    // Ocultar instrucciones tras el reset del select
+                    const box = document.getElementById('instrucciones-autopista');
+                    if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+                }
+                setTimeout(() => { msgBox.innerHTML = ""; }, 10000);
+            };
+
+            xhr.onerror = function () {
+                btn.disabled = false;
+                overlay.classList.remove('show');
+                msgBox.innerHTML = "<div class='alert alert-danger mt-2'>Error al subir el archivo.</div>";
+                setTimeout(() => { msgBox.innerHTML = ""; }, 10000);
+            };
+
+            xhr.send(formData);
+        };
+
+        // Carga inicial
+        window.onload = function() {
+            refrescarTabla();
+            actualizarCamposExportar();
+            bindPaginacion();
+        };
+
+        // Actualiza exportar al cambiar filtros manualmente
+        document.getElementById('filtros-form').addEventListener('change', actualizarCamposExportar);
+        document.getElementById('filtros-form').addEventListener('input', actualizarCamposExportar);
+    </script>
+</body>
+</html>

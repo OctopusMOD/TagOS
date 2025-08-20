@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Cargar archivo de tránsitos | TagOS</title>
+    <style>
+        body {
+            background: #f6f7fb;
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .contenedor {
+            background: #fff;
+            padding: 34px 28px 24px 28px;
+            border-radius: 14px;
+            box-shadow: 0 2px 16px #c8c8d2;
+            width: 100%;
+            max-width: 370px;
+        }
+        h1 {
+            margin-bottom: 18px;
+            color: #386be3;
+            text-align: center;
+            font-size: 1.4em;
+        }
+        label {
+            font-weight: bold;
+        }
+        input[type="file"], select {
+            width: 100%;
+            margin-bottom: 18px;
+            padding: 9px 5px;
+            border-radius: 6px;
+            border: 1px solid #ccd;
+            background: #fafbff;
+            font-size: 1em;
+        }
+        button {
+            width: 100%;
+            background: #386be3;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 12px 0;
+            font-size: 1.07em;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-bottom: 8px;
+        }
+        button:hover {
+            background: #294eb7;
+        }
+        .mensaje {
+            color: green;
+            font-size: 1em;
+            margin-top: 8px;
+            text-align: center;
+        }
+        .volver {
+            display: block;
+            text-align: center;
+            margin-top: 14px;
+            text-decoration: none;
+            color: #386be3;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <h1>Cargar archivo de tránsitos</h1>
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <label for="id_autopista">Autopista</label>
+            {{ form.autopista }}
+            <label for="id_archivo">Archivo</label>
+            {{ form.archivo }}
+            <button type="submit">Subir archivo</button>
+        </form>
+        {% if messages %}
+            <div class="mensaje">
+                {% for message in messages %}
+                    {{ message }}
+                {% endfor %}
+            </div>
+        {% endif %}
+        <a href="{% url 'inicio' %}" class="volver">Volver al inicio</a>
+    </div>
+</body>
+</html>
